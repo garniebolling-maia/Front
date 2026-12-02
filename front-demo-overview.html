@@ -160,6 +160,11 @@
   body.present .slide.trial .trial-card h2 { font-size: clamp(36px, 6vw, 68px); }
   body.present .slide.trial .trial-steps p { font-size: clamp(15px, 1.5vw, 19px); }
   @media (max-width: 900px) { .trial-steps { grid-template-columns: 1fr; } .trial-badge { width: 96px; height: 96px; top: 20px; right: 20px; } .trial-card { padding: 32px 24px; } }
+  .present-pill { position: fixed; right: 20px; bottom: 20px; z-index: 9; display: inline-flex; align-items: center; gap: 8px; background: var(--teal); color: #fff; border: 1.5px solid var(--yellow); border-radius: 999px; padding: 8px 16px 8px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 46, 43, .28); }
+  .present-pill .ic { color: var(--yellow); font-size: 11px; }
+  .present-pill:hover, .present-pill:focus-visible { background: var(--teal-dark); outline: none; box-shadow: 0 0 0 3px rgba(255, 192, 0, .5), 0 6px 18px rgba(0, 46, 43, .28); }
+  body.present .present-pill { display: none; }
+  @media print { .present-pill, #pnav { display: none !important; } }
   @media (max-width: 720px) {
     .layers, .ce-grid { grid-template-columns: 1fr; }
     .compare, .why { grid-template-columns: 1fr; }
@@ -755,6 +760,7 @@
   </section>
 
 </main>
+<button id="presentPill" class="present-pill" type="button" aria-label="Present from the slide in view"><span class="ic" aria-hidden="true">▶</span><span class="t">Present slide 1</span></button>
 <nav id="pnav" aria-label="Presentation navigation">
   <button class="pbtn" id="pback" type="button">Back</button>
   <button class="pbtn" id="pnext" type="button">Next</button>
@@ -774,7 +780,7 @@
   slides.forEach(function (s, k) {
     var t = s.getAttribute('data-title');
     var o = document.createElement('option');
-    o.value = k; o.textContent = (k + 1) + ' / ' + slides.length + '  ' + t;
+    o.value = k; o.textContent = (k + 1) + ' \u00b7 ' + t;
     sel.appendChild(o);
     var d = document.createElement('button');
     d.type = 'button'; d.className = 'pdot';
@@ -801,9 +807,31 @@
     var fn = document.exitFullscreen || document.webkitExitFullscreen;
     if (fn && isFs()) { try { var p = fn.call(document); if (p && p.catch) { p.catch(function () {}); } } catch (e) {} }
   }
-  function start() { on = true; document.body.classList.add('present'); i = 0; render(); enterFs(); }
-  function stop() { on = false; document.body.classList.remove('present'); render(); leaveFs(); window.scrollTo(0, 0); }
-  document.getElementById('presentBtn').addEventListener('click', start);
+  function start(k) { on = true; document.body.classList.add('present'); i = Math.max(0, Math.min(slides.length - 1, k || 0)); render(); enterFs(); }
+  function stop() { on = false; var back_to = i; document.body.classList.remove('present'); render(); leaveFs(); slides[back_to].scrollIntoView({ block: 'start' }); }
+  document.getElementById('presentBtn').addEventListener('click', function () { start(0); });
+  var pill = document.getElementById('presentPill');
+  function visibleIndex() {
+    var best = 0, bestVis = -1, vh = window.innerHeight;
+    slides.forEach(function (s, k) {
+      var r = s.getBoundingClientRect();
+      var vis = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      if (vis > bestVis) { bestVis = vis; best = k; }
+    });
+    return best;
+  }
+  var ticking = false;
+  function updatePill() {
+    ticking = false;
+    if (on) { return; }
+    pill.setAttribute('data-k', visibleIndex());
+    pill.querySelector('.t').textContent = 'Present slide ' + (visibleIndex() + 1);
+  }
+  function schedulePill() { if (!ticking) { ticking = true; window.requestAnimationFrame(updatePill); } }
+  window.addEventListener('scroll', schedulePill, { passive: true });
+  window.addEventListener('resize', schedulePill);
+  pill.addEventListener('click', function () { start(visibleIndex()); });
+  updatePill();
   back.addEventListener('click', function () { go(i - 1); });
   next.addEventListener('click', function () { go(i + 1); });
   sel.addEventListener('change', function () { go(parseInt(sel.value, 10)); });
